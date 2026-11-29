@@ -1,3 +1,13 @@
+## v0.13.0 - 2026-11-29
+### Features
+- 5494e08 feat: add driver pool autoscaling and operation timeouts
+
+### Documentation
+- 67cd8c4 docs: generate terraform-docs sections
+
+### Miscellaneous
+- d174a37 Merge pull request [#16](https://github.com/terraform-yacloud-modules/terraform-yandex-spark/pull/16) from terraform-yacloud-modules/feature/spark-driver-autoscaling-timeouts
+
 ## v0.12.0 - 2026-11-18
 ### Miscellaneous
 - a64fac0 ci: run semver job only on push to main ([#15](https://github.com/terraform-yacloud-modules/terraform-yandex-spark/pull/15))
