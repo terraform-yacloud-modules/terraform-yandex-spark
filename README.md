@@ -1,14 +1,107 @@
-# Yandex Cloud <RESOURCE> Terraform module
+# Terraform-модуль Yandex Managed Spark
 
-Terraform module which creates Yandex Cloud <RESOURCE> resources.
+Модуль создаёт кластер [Yandex Managed Service for Apache Spark](https://yandex.cloud/ru/docs/managed-spark)
+и управляет его конфигурацией: пулами драйверов и исполнителей, зависимостями,
+Metastore, History Server, журналированием и окном обслуживания.
 
-## Examples
+## Возможности
 
-Examples codified under
-the [`examples`](https://github.com/terraform-yacloud-modules/terraform-yandex-module-template/tree/main/examples) are intended
-to give users references for how to use the module(s) as well as testing/validating changes to the source code of the
-module. If contributing to the project, please be sure to make any appropriate updates to the relevant examples to allow
-maintainers to test your changes and to keep the examples up to date for users. Thank you!
+- Создание кластера Spark в указанном каталоге и подсетях.
+- Фиксированный размер пула драйверов (`driver_size`) или автомасштабирование
+  (`driver_min_size` и `driver_max_size`).
+- Автомасштабирование пула исполнителей и прерываемые (preemptible) инстансы.
+- Установка pip- и deb-пакетов.
+- Подключение Yandex Managed Metastore.
+- Включение и отключение Spark History Server.
+- Отправка логов в Cloud Logging: в лог-группу каталога по умолчанию или в
+  явно указанную лог-группу.
+- Настройка окна обслуживания.
+- Защита кластера от случайного удаления.
+- Настройка таймаутов операций создания, изменения и удаления.
+
+## Пример использования
+
+```hcl
+module "spark" {
+  source = "terraform-yacloud-modules/spark/yandex"
+
+  folder_id    = var.folder_id
+  cluster_name = "production-spark-cluster"
+  description  = "Production Spark cluster for data processing"
+
+  labels = {
+    environment = "test"
+    repo        = "terraform-yandex-spark"
+  }
+
+  service_account_id = module.iam_accounts.id
+  subnet_ids         = [module.network.private_subnets_ids[0]]
+  security_group_ids = [yandex_vpc_security_group.spark.id]
+
+  driver_resource_preset = "c2-m8"
+  # Автомасштабирование пула драйверов.
+  # driver_size игнорируется, когда заданы min/max.
+  driver_min_size = 1
+  driver_max_size = 2
+
+  executor_resource_preset = "c4-m16"
+  executor_min_size        = 2
+  executor_max_size        = 4
+  executor_preemptible     = true
+
+  history_server_enabled = true
+  spark_version          = "3.5.7"
+
+  pip_packages = ["numpy==2.2.2"]
+  deb_packages = ["unzip"]
+
+  maintenance_window = {
+    type = "WEEKLY"
+    day  = "SUN"
+    hour = 12
+  }
+
+  logging_enabled = true
+
+  timeouts = {
+    create = "45m"
+    update = "45m"
+    delete = "30m"
+  }
+}
+```
+
+Полный пример со всеми параметрами находится в каталоге
+[`examples/complete`](examples/complete).
+
+## Пул драйверов: фиксированный размер или автомасштабирование
+
+Пул драйверов поддерживает два взаимоисключающих режима:
+
+- фиксированный размер — задаётся только `driver_size`;
+- автомасштабирование — задаются `driver_min_size` и `driver_max_size`,
+  а `driver_size` не используется.
+
+Параметры `driver_min_size` и `driver_max_size` нужно задавать вместе.
+Если задан только один из них или минимум больше максимума, модуль завершит
+планирование с ошибкой.
+
+## Журналирование
+
+При `logging_enabled = true` логи отправляются в Cloud Logging. Если задан
+`logging_log_group_id`, используется указанная лог-группа, иначе — лог-группа
+каталога по умолчанию. Одновременно обе цели не используются.
+
+## Таймауты операций
+
+Параметр `timeouts` принимает длительности в формате Go, например `30m` или
+`1h30m`:
+
+- `create` — таймаут создания кластера;
+- `update` — таймаут изменения кластера;
+- `delete` — таймаут удаления кластера.
+
+Если параметр не задан, используются значения провайдера по умолчанию.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -43,8 +136,10 @@ No modules.
 | <a name="input_deb_packages"></a> [deb\_packages](#input\_deb\_packages) | List of deb packages to install | `list(string)` | `[]` | no |
 | <a name="input_deletion_protection"></a> [deletion\_protection](#input\_deletion\_protection) | Protect the Spark cluster from accidental deletion | `bool` | `false` | no |
 | <a name="input_description"></a> [description](#input\_description) | Spark cluster description | `string` | `null` | no |
+| <a name="input_driver_max_size"></a> [driver\_max\_size](#input\_driver\_max\_size) | Maximum number of driver instances for the autoscaling driver pool. Must be set together with driver\_min\_size | `number` | `null` | no |
+| <a name="input_driver_min_size"></a> [driver\_min\_size](#input\_driver\_min\_size) | Minimum number of driver instances for the autoscaling driver pool. Must be set together with driver\_max\_size | `number` | `null` | no |
 | <a name="input_driver_resource_preset"></a> [driver\_resource\_preset](#input\_driver\_resource\_preset) | Resource preset ID for Spark driver | `string` | `"c2-m8"` | no |
-| <a name="input_driver_size"></a> [driver\_size](#input\_driver\_size) | Number of driver instances | `number` | `1` | no |
+| <a name="input_driver_size"></a> [driver\_size](#input\_driver\_size) | Number of driver instances for the fixed-size driver pool. Ignored when driver\_min\_size and driver\_max\_size are set | `number` | `1` | no |
 | <a name="input_executor_max_size"></a> [executor\_max\_size](#input\_executor\_max\_size) | Maximum number of executor instances | `number` | `2` | no |
 | <a name="input_executor_min_size"></a> [executor\_min\_size](#input\_executor\_min\_size) | Minimum number of executor instances | `number` | `1` | no |
 | <a name="input_executor_preemptible"></a> [executor\_preemptible](#input\_executor\_preemptible) | Run Spark executors on preemptible (interruptible) instances | `bool` | `false` | no |
@@ -61,6 +156,7 @@ No modules.
 | <a name="input_service_account_id"></a> [service\_account\_id](#input\_service\_account\_id) | Service account ID for Spark cluster | `string` | `null` | no |
 | <a name="input_spark_version"></a> [spark\_version](#input\_spark\_version) | Apache Spark version in the format reported by the service, for example "3.5.7". If omitted, the service default version is used | `string` | `null` | no |
 | <a name="input_subnet_ids"></a> [subnet\_ids](#input\_subnet\_ids) | List of subnet IDs to attach the Yandex Spark | `list(string)` | n/a | yes |
+| <a name="input_timeouts"></a> [timeouts](#input\_timeouts) | Operation timeouts for the Spark cluster. Each value is a duration string such as "30m" or "1h" | <pre>object({<br/>    create = optional(string)<br/>    update = optional(string)<br/>    delete = optional(string)<br/>  })</pre> | `null` | no |
 
 ## Outputs
 
@@ -74,7 +170,6 @@ No modules.
 | <a name="output_status"></a> [status](#output\_status) | Spark cluster status |
 <!-- END_TF_DOCS -->
 
-## License
+## Лицензия
 
-Apache-2.0 Licensed.
-See [LICENSE](https://github.com/terraform-yacloud-modules/terraform-yandex-module-template/blob/main/LICENSE).
+Apache-2.0. См. [LICENSE](LICENSE).
